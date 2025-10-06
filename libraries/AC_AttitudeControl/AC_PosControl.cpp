@@ -13,7 +13,7 @@ extern const AP_HAL::HAL &hal;
 #define POSCONTROL_POS_Z_P 0.12f         // vertical position controller P gain default (balanced response, prevents velocity saturation)
 #define POSCONTROL_VEL_Z_P 3.5f          // vertical velocity controller P gain default (tuned for <5% overshoot)
 #define POSCONTROL_VEL_Z_I 0.1f          // vertical velocity controller I gain default (tuned for <5% steady-state error)
-#define POSCONTROL_VEL_Z_D 2.0f          // vertical velocity controller D gain default (provides damping)
+#define POSCONTROL_VEL_Z_D 0.0f          // vertical velocity controller D gain default (provides damping)
 #define POSCONTROL_VEL_Z_IMAX 1000.0f    // vertical velocity controller IMAX gain default
 #define POSCONTROL_VEL_Z_FILT_HZ 5.0f    // vertical velocity controller input filter
 #define POSCONTROL_VEL_Z_FILT_D_HZ 5.0f  // vertical velocity controller input filter for D
@@ -950,6 +950,10 @@ void AC_PosControl::update_z_controller()
 
     // add feed forward component
     _vel_target.z += _vel_desired.z;
+
+    // Saturate climb rate to Q_WP_SPEED_UP limit (2.5 m/s = 250 cm/s)
+    // This prevents the position controller from commanding excessive climb rates
+    _vel_target.z = constrain_float(_vel_target.z, -250.0f, 250.0f);
 
     // Velocity Controller
 
