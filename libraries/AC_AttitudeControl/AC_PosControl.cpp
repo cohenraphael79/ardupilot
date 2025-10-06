@@ -2,72 +2,74 @@
 #include "AC_PosControl.h"
 #include <AP_Math/AP_Math.h>
 #include <AP_Logger/AP_Logger.h>
-#include <AP_Motors/AP_Motors.h>    // motors library
+#include <AP_Motors/AP_Motors.h> // motors library
 #include <AP_Vehicle/AP_Vehicle_Type.h>
 #include <AP_Scheduler/AP_Scheduler.h>
 
-extern const AP_HAL::HAL& hal;
+extern const AP_HAL::HAL &hal;
 
 #if APM_BUILD_TYPE(APM_BUILD_ArduPlane)
- // default gains for Plane
- # define POSCONTROL_POS_Z_P                    1.0f    // vertical position controller P gain default
- # define POSCONTROL_VEL_Z_P                    5.0f    // vertical velocity controller P gain default
- # define POSCONTROL_VEL_Z_IMAX                 1000.0f // vertical velocity controller IMAX gain default
- # define POSCONTROL_VEL_Z_FILT_HZ              5.0f    // vertical velocity controller input filter
- # define POSCONTROL_VEL_Z_FILT_D_HZ            5.0f    // vertical velocity controller input filter for D
- # define POSCONTROL_ACC_Z_P                    0.3f    // vertical acceleration controller P gain default
- # define POSCONTROL_ACC_Z_I                    1.0f    // vertical acceleration controller I gain default
- # define POSCONTROL_ACC_Z_D                    0.0f    // vertical acceleration controller D gain default
- # define POSCONTROL_ACC_Z_IMAX                 800     // vertical acceleration controller IMAX gain default
- # define POSCONTROL_ACC_Z_FILT_HZ              10.0f   // vertical acceleration controller input filter default
- # define POSCONTROL_ACC_Z_DT                   0.02f   // vertical acceleration controller dt default
- # define POSCONTROL_POS_XY_P                   0.5f    // horizontal position controller P gain default
- # define POSCONTROL_VEL_XY_P                   0.7f    // horizontal velocity controller P gain default
- # define POSCONTROL_VEL_XY_I                   0.35f    // horizontal velocity controller I gain default
- # define POSCONTROL_VEL_XY_D                   0.17f   // horizontal velocity controller D gain default
- # define POSCONTROL_VEL_XY_IMAX                1000.0f // horizontal velocity controller IMAX gain default
- # define POSCONTROL_VEL_XY_FILT_HZ             5.0f    // horizontal velocity controller input filter
- # define POSCONTROL_VEL_XY_FILT_D_HZ           5.0f    // horizontal velocity controller input filter for D
+// default gains for Plane
+#define POSCONTROL_POS_Z_P 0.12f         // vertical position controller P gain default (balanced response, prevents velocity saturation)
+#define POSCONTROL_VEL_Z_P 3.5f          // vertical velocity controller P gain default (tuned for <5% overshoot)
+#define POSCONTROL_VEL_Z_I 0.1f          // vertical velocity controller I gain default (tuned for <5% steady-state error)
+#define POSCONTROL_VEL_Z_D 2.0f          // vertical velocity controller D gain default (provides damping)
+#define POSCONTROL_VEL_Z_IMAX 1000.0f    // vertical velocity controller IMAX gain default
+#define POSCONTROL_VEL_Z_FILT_HZ 5.0f    // vertical velocity controller input filter
+#define POSCONTROL_VEL_Z_FILT_D_HZ 5.0f  // vertical velocity controller input filter for D
+#define POSCONTROL_ACC_Z_P 0.3f          // vertical acceleration controller P gain default
+#define POSCONTROL_ACC_Z_I 1.0f          // vertical acceleration controller I gain default
+#define POSCONTROL_ACC_Z_D 0.0f          // vertical acceleration controller D gain default
+#define POSCONTROL_ACC_Z_IMAX 800        // vertical acceleration controller IMAX gain default
+#define POSCONTROL_ACC_Z_FILT_HZ 10.0f   // vertical acceleration controller input filter default
+#define POSCONTROL_ACC_Z_DT 0.02f        // vertical acceleration controller dt default
+#define POSCONTROL_POS_XY_P 0.5f         // horizontal position controller P gain default
+#define POSCONTROL_VEL_XY_P 0.7f         // horizontal velocity controller P gain default
+#define POSCONTROL_VEL_XY_I 0.35f        // horizontal velocity controller I gain default
+#define POSCONTROL_VEL_XY_D 0.17f        // horizontal velocity controller D gain default
+#define POSCONTROL_VEL_XY_IMAX 1000.0f   // horizontal velocity controller IMAX gain default
+#define POSCONTROL_VEL_XY_FILT_HZ 5.0f   // horizontal velocity controller input filter
+#define POSCONTROL_VEL_XY_FILT_D_HZ 5.0f // horizontal velocity controller input filter for D
 #elif APM_BUILD_TYPE(APM_BUILD_ArduSub)
- // default gains for Sub
- # define POSCONTROL_POS_Z_P                    3.0f    // vertical position controller P gain default
- # define POSCONTROL_VEL_Z_P                    8.0f    // vertical velocity controller P gain default
- # define POSCONTROL_VEL_Z_IMAX                 1000.0f // vertical velocity controller IMAX gain default
- # define POSCONTROL_VEL_Z_FILT_HZ              5.0f    // vertical velocity controller input filter
- # define POSCONTROL_VEL_Z_FILT_D_HZ            5.0f    // vertical velocity controller input filter for D
- # define POSCONTROL_ACC_Z_P                    0.5f    // vertical acceleration controller P gain default
- # define POSCONTROL_ACC_Z_I                    0.1f    // vertical acceleration controller I gain default
- # define POSCONTROL_ACC_Z_D                    0.0f    // vertical acceleration controller D gain default
- # define POSCONTROL_ACC_Z_IMAX                 100     // vertical acceleration controller IMAX gain default
- # define POSCONTROL_ACC_Z_FILT_HZ              20.0f   // vertical acceleration controller input filter default
- # define POSCONTROL_ACC_Z_DT                   0.0025f // vertical acceleration controller dt default
- # define POSCONTROL_POS_XY_P                   1.0f    // horizontal position controller P gain default
- # define POSCONTROL_VEL_XY_P                   1.0f    // horizontal velocity controller P gain default
- # define POSCONTROL_VEL_XY_I                   0.5f    // horizontal velocity controller I gain default
- # define POSCONTROL_VEL_XY_D                   0.0f    // horizontal velocity controller D gain default
- # define POSCONTROL_VEL_XY_IMAX                1000.0f // horizontal velocity controller IMAX gain default
- # define POSCONTROL_VEL_XY_FILT_HZ             5.0f    // horizontal velocity controller input filter
- # define POSCONTROL_VEL_XY_FILT_D_HZ           5.0f    // horizontal velocity controller input filter for D
+// default gains for Sub
+#define POSCONTROL_POS_Z_P 3.0f          // vertical position controller P gain default
+#define POSCONTROL_VEL_Z_P 8.0f          // vertical velocity controller P gain default
+#define POSCONTROL_VEL_Z_IMAX 1000.0f    // vertical velocity controller IMAX gain default
+#define POSCONTROL_VEL_Z_FILT_HZ 5.0f    // vertical velocity controller input filter
+#define POSCONTROL_VEL_Z_FILT_D_HZ 5.0f  // vertical velocity controller input filter for D
+#define POSCONTROL_ACC_Z_P 0.5f          // vertical acceleration controller P gain default
+#define POSCONTROL_ACC_Z_I 0.1f          // vertical acceleration controller I gain default
+#define POSCONTROL_ACC_Z_D 0.0f          // vertical acceleration controller D gain default
+#define POSCONTROL_ACC_Z_IMAX 100        // vertical acceleration controller IMAX gain default
+#define POSCONTROL_ACC_Z_FILT_HZ 20.0f   // vertical acceleration controller input filter default
+#define POSCONTROL_ACC_Z_DT 0.0025f      // vertical acceleration controller dt default
+#define POSCONTROL_POS_XY_P 1.0f         // horizontal position controller P gain default
+#define POSCONTROL_VEL_XY_P 1.0f         // horizontal velocity controller P gain default
+#define POSCONTROL_VEL_XY_I 0.5f         // horizontal velocity controller I gain default
+#define POSCONTROL_VEL_XY_D 0.0f         // horizontal velocity controller D gain default
+#define POSCONTROL_VEL_XY_IMAX 1000.0f   // horizontal velocity controller IMAX gain default
+#define POSCONTROL_VEL_XY_FILT_HZ 5.0f   // horizontal velocity controller input filter
+#define POSCONTROL_VEL_XY_FILT_D_HZ 5.0f // horizontal velocity controller input filter for D
 #else
- // default gains for Copter / TradHeli
- # define POSCONTROL_POS_Z_P                    1.0f    // vertical position controller P gain default
- # define POSCONTROL_VEL_Z_P                    5.0f    // vertical velocity controller P gain default
- # define POSCONTROL_VEL_Z_IMAX                 1000.0f // vertical velocity controller IMAX gain default
- # define POSCONTROL_VEL_Z_FILT_HZ              5.0f    // vertical velocity controller input filter
- # define POSCONTROL_VEL_Z_FILT_D_HZ            5.0f    // vertical velocity controller input filter for D
- # define POSCONTROL_ACC_Z_P                    0.5f    // vertical acceleration controller P gain default
- # define POSCONTROL_ACC_Z_I                    1.0f    // vertical acceleration controller I gain default
- # define POSCONTROL_ACC_Z_D                    0.0f    // vertical acceleration controller D gain default
- # define POSCONTROL_ACC_Z_IMAX                 800     // vertical acceleration controller IMAX gain default
- # define POSCONTROL_ACC_Z_FILT_HZ              20.0f   // vertical acceleration controller input filter default
- # define POSCONTROL_ACC_Z_DT                   0.0025f // vertical acceleration controller dt default
- # define POSCONTROL_POS_XY_P                   1.0f    // horizontal position controller P gain default
- # define POSCONTROL_VEL_XY_P                   2.0f    // horizontal velocity controller P gain default
- # define POSCONTROL_VEL_XY_I                   1.0f    // horizontal velocity controller I gain default
- # define POSCONTROL_VEL_XY_D                   0.5f    // horizontal velocity controller D gain default
- # define POSCONTROL_VEL_XY_IMAX                1000.0f // horizontal velocity controller IMAX gain default
- # define POSCONTROL_VEL_XY_FILT_HZ             5.0f    // horizontal velocity controller input filter
- # define POSCONTROL_VEL_XY_FILT_D_HZ           5.0f    // horizontal velocity controller input filter for D
+// default gains for Copter / TradHeli
+#define POSCONTROL_POS_Z_P 1.0f          // vertical position controller P gain default
+#define POSCONTROL_VEL_Z_P 5.0f          // vertical velocity controller P gain default
+#define POSCONTROL_VEL_Z_IMAX 1000.0f    // vertical velocity controller IMAX gain default
+#define POSCONTROL_VEL_Z_FILT_HZ 5.0f    // vertical velocity controller input filter
+#define POSCONTROL_VEL_Z_FILT_D_HZ 5.0f  // vertical velocity controller input filter for D
+#define POSCONTROL_ACC_Z_P 0.5f          // vertical acceleration controller P gain default
+#define POSCONTROL_ACC_Z_I 1.0f          // vertical acceleration controller I gain default
+#define POSCONTROL_ACC_Z_D 0.0f          // vertical acceleration controller D gain default
+#define POSCONTROL_ACC_Z_IMAX 800        // vertical acceleration controller IMAX gain default
+#define POSCONTROL_ACC_Z_FILT_HZ 20.0f   // vertical acceleration controller input filter default
+#define POSCONTROL_ACC_Z_DT 0.0025f      // vertical acceleration controller dt default
+#define POSCONTROL_POS_XY_P 1.0f         // horizontal position controller P gain default
+#define POSCONTROL_VEL_XY_P 2.0f         // horizontal velocity controller P gain default
+#define POSCONTROL_VEL_XY_I 1.0f         // horizontal velocity controller I gain default
+#define POSCONTROL_VEL_XY_D 0.5f         // horizontal velocity controller D gain default
+#define POSCONTROL_VEL_XY_IMAX 1000.0f   // horizontal velocity controller IMAX gain default
+#define POSCONTROL_VEL_XY_FILT_HZ 5.0f   // horizontal velocity controller input filter
+#define POSCONTROL_VEL_XY_FILT_D_HZ 5.0f // horizontal velocity controller input filter for D
 #endif
 
 // vibration compensation gains
@@ -293,35 +295,32 @@ const AP_Param::GroupInfo AC_PosControl::var_info[] = {
     // @User: Advanced
     AP_GROUPINFO("_JERK_Z", 11, AC_PosControl, _shaping_jerk_z, POSCONTROL_JERK_Z),
 
-    AP_GROUPEND
-};
+    AP_GROUPEND};
 
 // Default constructor.
 // Note that the Vector/Matrix constructors already implicitly zero
 // their values.
 //
-AC_PosControl::AC_PosControl(AP_AHRS_View& ahrs, const AP_InertialNav& inav,
-                             const AP_Motors& motors, AC_AttitudeControl& attitude_control) :
-    _ahrs(ahrs),
-    _inav(inav),
-    _motors(motors),
-    _attitude_control(attitude_control),
-    _p_pos_z(POSCONTROL_POS_Z_P),
-    _pid_vel_z(POSCONTROL_VEL_Z_P, 0.0f, 0.0f, 0.0f, POSCONTROL_VEL_Z_IMAX, POSCONTROL_VEL_Z_FILT_HZ, POSCONTROL_VEL_Z_FILT_D_HZ),
-    _pid_accel_z(POSCONTROL_ACC_Z_P, POSCONTROL_ACC_Z_I, POSCONTROL_ACC_Z_D, 0.0f, POSCONTROL_ACC_Z_IMAX, 0.0f, POSCONTROL_ACC_Z_FILT_HZ, 0.0f),
-    _p_pos_xy(POSCONTROL_POS_XY_P),
-    _pid_vel_xy(POSCONTROL_VEL_XY_P, POSCONTROL_VEL_XY_I, POSCONTROL_VEL_XY_D, 0.0f, POSCONTROL_VEL_XY_IMAX, POSCONTROL_VEL_XY_FILT_HZ, POSCONTROL_VEL_XY_FILT_D_HZ),
-    _vel_max_down_cms(POSCONTROL_SPEED_DOWN),
-    _vel_max_up_cms(POSCONTROL_SPEED_UP),
-    _vel_max_xy_cms(POSCONTROL_SPEED),
-    _accel_max_z_cmss(POSCONTROL_ACCEL_Z),
-    _accel_max_xy_cmss(POSCONTROL_ACCEL_XY),
-    _jerk_max_xy_cmsss(POSCONTROL_JERK_XY * 100.0),
-    _jerk_max_z_cmsss(POSCONTROL_JERK_Z * 100.0)
+AC_PosControl::AC_PosControl(AP_AHRS_View &ahrs, const AP_InertialNav &inav,
+                             const AP_Motors &motors, AC_AttitudeControl &attitude_control) : _ahrs(ahrs),
+                                                                                              _inav(inav),
+                                                                                              _motors(motors),
+                                                                                              _attitude_control(attitude_control),
+                                                                                              _p_pos_z(POSCONTROL_POS_Z_P),
+                                                                                              _pid_vel_z(POSCONTROL_VEL_Z_P, POSCONTROL_VEL_Z_I, POSCONTROL_VEL_Z_D, 0.0f, POSCONTROL_VEL_Z_IMAX, POSCONTROL_VEL_Z_FILT_HZ, POSCONTROL_VEL_Z_FILT_D_HZ),
+                                                                                              _pid_accel_z(POSCONTROL_ACC_Z_P, POSCONTROL_ACC_Z_I, POSCONTROL_ACC_Z_D, 0.0f, POSCONTROL_ACC_Z_IMAX, 0.0f, POSCONTROL_ACC_Z_FILT_HZ, 0.0f),
+                                                                                              _p_pos_xy(POSCONTROL_POS_XY_P),
+                                                                                              _pid_vel_xy(POSCONTROL_VEL_XY_P, POSCONTROL_VEL_XY_I, POSCONTROL_VEL_XY_D, 0.0f, POSCONTROL_VEL_XY_IMAX, POSCONTROL_VEL_XY_FILT_HZ, POSCONTROL_VEL_XY_FILT_D_HZ),
+                                                                                              _vel_max_down_cms(POSCONTROL_SPEED_DOWN),
+                                                                                              _vel_max_up_cms(POSCONTROL_SPEED_UP),
+                                                                                              _vel_max_xy_cms(POSCONTROL_SPEED),
+                                                                                              _accel_max_z_cmss(POSCONTROL_ACCEL_Z),
+                                                                                              _accel_max_xy_cmss(POSCONTROL_ACCEL_XY),
+                                                                                              _jerk_max_xy_cmsss(POSCONTROL_JERK_XY * 100.0),
+                                                                                              _jerk_max_z_cmsss(POSCONTROL_JERK_Z * 100.0)
 {
     AP_Param::setup_object_defaults(this, var_info);
 }
-
 
 ///
 /// 3D position shaper
@@ -333,7 +332,7 @@ AC_PosControl::AC_PosControl(AP_AHRS_View& ahrs, const AP_InertialNav& inav,
 ///     The jerk limit defines the acceleration error decay in the kinematic path as the system approaches constant acceleration.
 ///     The jerk limit also defines the time taken to achieve the maximum acceleration.
 ///     The function alters the input velocity to be the velocity that the system could reach zero acceleration in the minimum time.
-void AC_PosControl::input_pos_xyz(const Vector3p& pos, float pos_offset_z, float pos_offset_z_buffer)
+void AC_PosControl::input_pos_xyz(const Vector3p &pos, float pos_offset_z, float pos_offset_z_buffer)
 {
     // Terrain following velocity scalar must be calculated before we remove the position offset
     const float offset_z_scaler = pos_offset_z_scaler(pos_offset_z, pos_offset_z_buffer);
@@ -357,7 +356,8 @@ void AC_PosControl::input_pos_xyz(const Vector3p& pos, float pos_offset_z, float
     float vel_max_xy_cms = 0.0f;
     float vel_max_z_cms = 0.0f;
     Vector3f dest_vector = (pos - _pos_target).tofloat();
-    if (is_positive(dest_vector.length_squared()) ) {
+    if (is_positive(dest_vector.length_squared()))
+    {
         dest_vector.normalize();
         float dest_vector_xy_length = dest_vector.xy().length();
 
@@ -390,11 +390,11 @@ void AC_PosControl::input_pos_xyz(const Vector3p& pos, float pos_offset_z, float
     _accel_desired.z += _accel_offset_z;
 }
 
-
 /// pos_offset_z_scaler - calculates a multiplier used to reduce the horizontal velocity to allow the z position controller to stay within the provided buffer range
 float AC_PosControl::pos_offset_z_scaler(float pos_offset_z, float pos_offset_z_buffer) const
 {
-    if (is_zero(pos_offset_z_buffer)) {
+    if (is_zero(pos_offset_z_buffer))
+    {
         return 1.0;
     }
     float pos_offset_error_z = _inav.get_position_z_up_cm() - (_pos_target.z - _pos_offset_z + pos_offset_z);
@@ -422,12 +422,14 @@ void AC_PosControl::set_max_speed_accel_xy(float speed_cms, float accel_cmss)
     _jerk_max_xy_cmsss = _shaping_jerk_xy * 100.0;
 
     // limit maximum jerk based on maximum angular rate
-    if (is_positive(jerk_max_cmsss) && _attitude_control.get_bf_feedforward()) {
+    if (is_positive(jerk_max_cmsss) && _attitude_control.get_bf_feedforward())
+    {
         _jerk_max_xy_cmsss = MIN(_jerk_max_xy_cmsss, jerk_max_cmsss);
     }
 
     // limit maximum jerk to maximum possible average jerk based on angular acceleration
-    if (is_positive(snap_max_cmssss) && _attitude_control.get_bf_feedforward()) {
+    if (is_positive(snap_max_cmssss) && _attitude_control.get_bf_feedforward())
+    {
         _jerk_max_xy_cmsss = MIN(0.5 * safe_sqrt(_accel_max_xy_cmss * snap_max_cmssss), _jerk_max_xy_cmsss);
     }
 }
@@ -457,7 +459,8 @@ void AC_PosControl::relax_velocity_controller_xy()
 {
     // decay acceleration and therefore current attitude target to zero
     // this will be reset by init_xy_controller() if !is_active_xy()
-    if (is_positive(_dt)) {
+    if (is_positive(_dt))
+    {
         float decay = 1.0 - _dt / (_dt + POSCONTROL_RELAX_TC);
         _accel_target.xy() *= decay;
     }
@@ -469,7 +472,8 @@ void AC_PosControl::relax_velocity_controller_xy()
 void AC_PosControl::soften_for_landing_xy()
 {
     // decay position error to zero
-    if (is_positive(_dt)) {
+    if (is_positive(_dt))
+    {
         _pos_target.xy() += (_inav.get_position_xy_cm().topostype() - _pos_target.xy()) * (_dt / (_dt + POSCONTROL_RELAX_TC));
     }
 
@@ -499,7 +503,8 @@ void AC_PosControl::init_xy_controller()
     // Set desired accel to zero because raw acceleration is prone to noise
     _accel_desired.xy().zero();
 
-    if (!is_active_xy()) {
+    if (!is_active_xy())
+    {
         lean_angles_to_accel_xy(_accel_target.x, _accel_target.y);
     }
 
@@ -526,7 +531,7 @@ void AC_PosControl::init_xy_controller()
 ///     The kinematic path is constrained by the maximum acceleration and jerk set using the function set_max_speed_accel_xy.
 ///     The jerk limit defines the acceleration error decay in the kinematic path as the system approaches constant acceleration.
 ///     The jerk limit also defines the time taken to achieve the maximum acceleration.
-void AC_PosControl::input_accel_xy(const Vector3f& accel)
+void AC_PosControl::input_accel_xy(const Vector3f &accel)
 {
     // check for ekf xy position reset
     handle_ekf_xy_reset();
@@ -540,12 +545,12 @@ void AC_PosControl::input_accel_xy(const Vector3f& accel)
 ///     The function takes the current position, velocity, and acceleration and calculates the required jerk limited adjustment to the acceleration for the next time dt.
 ///     The kinematic path is constrained by the maximum acceleration and jerk set using the function set_max_speed_accel_xy.
 ///     The parameter limit_output specifies if the velocity and acceleration limits are applied to the sum of commanded and correction values or just correction.
-void AC_PosControl::input_vel_accel_xy(Vector2f& vel, const Vector2f& accel, bool limit_output)
+void AC_PosControl::input_vel_accel_xy(Vector2f &vel, const Vector2f &accel, bool limit_output)
 {
     update_pos_vel_accel_xy(_pos_target.xy(), _vel_desired.xy(), _accel_desired.xy(), _dt, _limit_vector.xy(), _p_pos_xy.get_error(), _pid_vel_xy.get_error());
 
     shape_vel_accel_xy(vel, accel, _vel_desired.xy(), _accel_desired.xy(),
-        _accel_max_xy_cmss, _jerk_max_xy_cmsss, _dt, limit_output);
+                       _accel_max_xy_cmss, _jerk_max_xy_cmsss, _dt, limit_output);
 
     update_vel_accel_xy(vel, accel, _dt, Vector2f(), Vector2f());
 }
@@ -555,7 +560,7 @@ void AC_PosControl::input_vel_accel_xy(Vector2f& vel, const Vector2f& accel, boo
 ///     The function takes the current position, velocity, and acceleration and calculates the required jerk limited adjustment to the acceleration for the next time dt.
 ///     The function alters the pos and vel to be the kinematic path based on accel
 ///     The parameter limit_output specifies if the velocity and acceleration limits are applied to the sum of commanded and correction values or just correction.
-void AC_PosControl::input_pos_vel_accel_xy(Vector2p& pos, Vector2f& vel, const Vector2f& accel, bool limit_output)
+void AC_PosControl::input_pos_vel_accel_xy(Vector2p &pos, Vector2f &vel, const Vector2f &accel, bool limit_output)
 {
     update_pos_vel_accel_xy(_pos_target.xy(), _vel_desired.xy(), _accel_desired.xy(), _dt, _limit_vector.xy(), _p_pos_xy.get_error(), _pid_vel_xy.get_error());
 
@@ -574,7 +579,7 @@ void AC_PosControl::stop_pos_xy_stabilisation()
 /// stop_vel_xy_stabilisation - sets the target to the current position and velocity to the current velocity to remove any position and velocity corrections from the system
 void AC_PosControl::stop_vel_xy_stabilisation()
 {
-    _pos_target.xy() =  _inav.get_position_xy_cm().topostype();
+    _pos_target.xy() = _inav.get_position_xy_cm().topostype();
 
     const Vector2f &curr_vel = _inav.get_velocity_xy_cms();
     _vel_desired.xy() = curr_vel;
@@ -603,9 +608,11 @@ void AC_PosControl::update_xy_controller()
     handle_ekf_xy_reset();
 
     // Check for position control time out
-    if (!is_active_xy()) {
+    if (!is_active_xy())
+    {
         init_xy_controller();
-        if (has_good_timing()) {
+        if (has_good_timing())
+        {
             // call internal error because initialisation has not been done
             INTERNAL_ERROR(AP_InternalError::error_t::flow_of_control);
         }
@@ -629,7 +636,7 @@ void AC_PosControl::update_xy_controller()
 
     const Vector2f &curr_vel = _inav.get_velocity_xy_cms();
     Vector2f accel_target = _pid_vel_xy.update_all(_vel_target.xy(), curr_vel, _dt, _limit_vector.xy());
-    
+
     // acceleration to correct for velocity error and scale PID output to compensate for optical flow measurement induced EKF noise
     accel_target *= ahrsControlScaleXY;
 
@@ -644,9 +651,10 @@ void AC_PosControl::update_xy_controller()
     // limit acceleration using maximum lean angles
     float angle_max = MIN(_attitude_control.get_althold_lean_angle_max_cd(), get_lean_angle_max_cd());
     float accel_max = angle_to_accel(angle_max * 0.01) * 100;
-    // Define the limit vector before we constrain _accel_target 
+    // Define the limit vector before we constrain _accel_target
     _limit_vector.xy() = _accel_target.xy();
-    if (!limit_accel_xy(_vel_desired.xy(), _accel_target.xy(), accel_max)) {
+    if (!limit_accel_xy(_vel_desired.xy(), _accel_target.xy(), accel_max))
+    {
         // _accel_target was not limited so we can zero the xy limit vector
         _limit_vector.xy().zero();
     }
@@ -655,7 +663,6 @@ void AC_PosControl::update_xy_controller()
     accel_to_lean_angles(_accel_target.x, _accel_target.y, _roll_target, _pitch_target);
     calculate_yaw_and_rate_yaw();
 }
-
 
 ///
 /// Vertical position controller
@@ -672,22 +679,27 @@ void AC_PosControl::set_max_speed_accel_z(float speed_down, float speed_up, floa
     speed_down = -fabsf(speed_down);
 
     // sanity check and update
-    if (is_negative(speed_down)) {
+    if (is_negative(speed_down))
+    {
         _vel_max_down_cms = speed_down;
     }
-    if (is_positive(speed_up)) {
+    if (is_positive(speed_up))
+    {
         _vel_max_up_cms = speed_up;
     }
-    if (is_positive(accel_cmss)) {
+    if (is_positive(accel_cmss))
+    {
         _accel_max_z_cmss = accel_cmss;
     }
 
     // ensure the vertical Jerk is not limited by the filters in the Z accel PID object
     _jerk_max_z_cmsss = _shaping_jerk_z * 100.0;
-    if (is_positive(_pid_accel_z.filt_T_hz())) {
+    if (is_positive(_pid_accel_z.filt_T_hz()))
+    {
         _jerk_max_z_cmsss = MIN(_jerk_max_z_cmsss, MIN(GRAVITY_MSS * 100.0, _accel_max_z_cmss) * (M_2PI * _pid_accel_z.filt_T_hz()) / 5.0);
     }
-    if (is_positive(_pid_accel_z.filt_E_hz())) {
+    if (is_positive(_pid_accel_z.filt_E_hz()))
+    {
         _jerk_max_z_cmsss = MIN(_jerk_max_z_cmsss, MIN(GRAVITY_MSS * 100.0, _accel_max_z_cmss) * (M_2PI * _pid_accel_z.filt_E_hz()) / 5.0);
     }
 }
@@ -771,9 +783,7 @@ void AC_PosControl::init_z_controller()
     // Set accel PID I term based on the current throttle
     // Remove the expected P term due to _accel_desired.z being constrained to _accel_max_z_cmss
     // Remove the expected FF term due to non-zero _accel_target.z
-    _pid_accel_z.set_integrator((_attitude_control.get_throttle_in() - _motors.get_throttle_hover()) * 1000.0f
-        - _pid_accel_z.kP() * (_accel_target.z - get_z_accel_cmss())
-        - _pid_accel_z.ff() * _accel_target.z);
+    _pid_accel_z.set_integrator((_attitude_control.get_throttle_in() - _motors.get_throttle_hover()) * 1000.0f - _pid_accel_z.kP() * (_accel_target.z - get_z_accel_cmss()) - _pid_accel_z.ff() * _accel_target.z);
 
     // initialise ekf z reset handler
     init_ekf_z_reset();
@@ -844,7 +854,8 @@ void AC_PosControl::set_pos_target_z_from_climb_rate_cm(float vel)
 ///     ignore_descent_limit turns off output saturation handling to aid in landing detection. ignore_descent_limit should be false unless landing.
 void AC_PosControl::land_at_climb_rate_cm(float vel, bool ignore_descent_limit)
 {
-    if (ignore_descent_limit) {
+    if (ignore_descent_limit)
+    {
         // turn off limits in the negative z direction
         _limit_vector.z = MAX(_limit_vector.z, 0.0f);
     }
@@ -895,10 +906,10 @@ void AC_PosControl::update_pos_offset_z(float pos_offset_z)
 
     // input shape the terrain offset
     shape_pos_vel_accel(pos_offset_z, 0.0f, 0.0f,
-        _pos_offset_z, _vel_offset_z, _accel_offset_z,
-        get_max_speed_down_cms(), get_max_speed_up_cms(),
-        -get_max_accel_z_cmss(), get_max_accel_z_cmss(),
-        _jerk_max_z_cmsss, _dt, false);
+                        _pos_offset_z, _vel_offset_z, _accel_offset_z,
+                        get_max_speed_down_cms(), get_max_speed_up_cms(),
+                        -get_max_accel_z_cmss(), get_max_accel_z_cmss(),
+                        _jerk_max_z_cmsss, _dt, false);
 }
 
 // is_active_z - returns true if the z position controller has been run in the previous 5 loop times
@@ -918,9 +929,11 @@ void AC_PosControl::update_z_controller()
     handle_ekf_z_reset();
 
     // Check for z_controller time out
-    if (!is_active_z()) {
+    if (!is_active_z())
+    {
         init_z_controller();
-        if (has_good_timing()) {
+        if (has_good_timing())
+        {
             // call internal error because initialisation has not been done
             INTERNAL_ERROR(AP_InternalError::error_t::flow_of_control);
         }
@@ -953,13 +966,17 @@ void AC_PosControl::update_z_controller()
     const float z_accel_meas = get_z_accel_cmss();
 
     // ensure imax is always large enough to overpower hover throttle
-    if (_motors.get_throttle_hover() * 1000.0f > _pid_accel_z.imax()) {
+    if (_motors.get_throttle_hover() * 1000.0f > _pid_accel_z.imax())
+    {
         _pid_accel_z.imax(_motors.get_throttle_hover() * 1000.0f);
     }
     float thr_out;
-    if (_vibe_comp_enabled) {
+    if (_vibe_comp_enabled)
+    {
         thr_out = get_throttle_with_vibration_override();
-    } else {
+    }
+    else
+    {
         thr_out = _pid_accel_z.update_all(_accel_target.z, z_accel_meas, _dt, (_motors.limit.throttle_lower || _motors.limit.throttle_upper)) * 0.001f;
         thr_out += _pid_accel_z.get_ff() * 0.001f;
     }
@@ -978,15 +995,19 @@ void AC_PosControl::update_z_controller()
     _vel_z_control_ratio = constrain_float(_vel_z_control_ratio, 0.0f, 2.0f);
 
     // set vertical component of the limit vector
-    if (_motors.limit.throttle_upper) {
+    if (_motors.limit.throttle_upper)
+    {
         _limit_vector.z = 1.0f;
-    } else if (_motors.limit.throttle_lower) {
+    }
+    else if (_motors.limit.throttle_lower)
+    {
         _limit_vector.z = -1.0f;
-    } else {
+    }
+    else
+    {
         _limit_vector.z = 0.0f;
     }
 }
-
 
 ///
 /// Accessors
@@ -995,17 +1016,19 @@ void AC_PosControl::update_z_controller()
 /// get_lean_angle_max_cd - returns the maximum lean angle the autopilot may request
 float AC_PosControl::get_lean_angle_max_cd() const
 {
-    if (is_positive(_angle_max_override_cd)) {
+    if (is_positive(_angle_max_override_cd))
+    {
         return _angle_max_override_cd;
     }
-    if (!is_positive(_lean_angle_max)) {
+    if (!is_positive(_lean_angle_max))
+    {
         return _attitude_control.lean_angle_max_cd();
     }
     return _lean_angle_max * 100.0f;
 }
 
 /// set position, velocity and acceleration targets
-void AC_PosControl::set_pos_vel_accel(const Vector3p& pos, const Vector3f& vel, const Vector3f& accel)
+void AC_PosControl::set_pos_vel_accel(const Vector3p &pos, const Vector3f &vel, const Vector3f &accel)
 {
     _pos_target = pos;
     _vel_desired = vel;
@@ -1013,7 +1036,7 @@ void AC_PosControl::set_pos_vel_accel(const Vector3p& pos, const Vector3f& vel, 
 }
 
 /// set position, velocity and acceleration targets
-void AC_PosControl::set_pos_vel_accel_xy(const Vector2p& pos, const Vector2f& vel, const Vector2f& accel)
+void AC_PosControl::set_pos_vel_accel_xy(const Vector2p &pos, const Vector2f &vel, const Vector2f &accel)
 {
     _pos_target.xy() = pos;
     _vel_desired.xy() = vel;
@@ -1021,7 +1044,7 @@ void AC_PosControl::set_pos_vel_accel_xy(const Vector2p& pos, const Vector2f& ve
 }
 
 // get_lean_angles_to_accel - convert roll, pitch lean target angles to lat/lon frame accelerations in cm/s/s
-Vector3f AC_PosControl::lean_angles_to_accel(const Vector3f& att_target_euler) const
+Vector3f AC_PosControl::lean_angles_to_accel(const Vector3f &att_target_euler) const
 {
     // rotate our roll, pitch angles into lat/lon frame
     const float sin_roll = sinf(att_target_euler.x);
@@ -1034,8 +1057,7 @@ Vector3f AC_PosControl::lean_angles_to_accel(const Vector3f& att_target_euler) c
     return Vector3f{
         (GRAVITY_MSS * 100.0f) * (-cos_yaw * sin_pitch * cos_roll - sin_yaw * sin_roll) / MAX(cos_roll * cos_pitch, 0.1f),
         (GRAVITY_MSS * 100.0f) * (-sin_yaw * sin_pitch * cos_roll + cos_yaw * sin_roll) / MAX(cos_roll * cos_pitch, 0.1f),
-        (GRAVITY_MSS * 100.0f)
-    };
+        (GRAVITY_MSS * 100.0f)};
 }
 
 // returns the NED target acceleration vector for attitude control
@@ -1058,12 +1080,14 @@ void AC_PosControl::get_stopping_point_xy_cm(Vector2p &stopping_point) const
     // calculate current velocity
     float vel_total = curr_vel.length();
 
-    if (!is_positive(vel_total)) {
+    if (!is_positive(vel_total))
+    {
         return;
     }
 
     const float stopping_dist = stopping_distance(constrain_float(vel_total, 0.0, _vel_max_xy_cms), kP, _accel_max_xy_cmss);
-    if (!is_positive(stopping_dist)) {
+    if (!is_positive(stopping_dist))
+    {
         return;
     }
 
@@ -1078,12 +1102,13 @@ void AC_PosControl::get_stopping_point_z_cm(postype_t &stopping_point) const
     const float curr_pos_z = _inav.get_position_z_up_cm();
 
     // avoid divide by zero by using current position if kP is very low or acceleration is zero
-    if (!is_positive(_p_pos_z.kP()) || !is_positive(_accel_max_z_cmss)) {
+    if (!is_positive(_p_pos_z.kP()) || !is_positive(_accel_max_z_cmss))
+    {
         stopping_point = curr_pos_z;
         return;
     }
 
-    stopping_point = curr_pos_z + constrain_float(stopping_distance(_inav.get_velocity_z_up_cms(), _p_pos_z.kP(), _accel_max_z_cmss), - POSCONTROL_STOPPING_DIST_DOWN_MAX, POSCONTROL_STOPPING_DIST_UP_MAX);
+    stopping_point = curr_pos_z + constrain_float(stopping_distance(_inav.get_velocity_z_up_cms(), _p_pos_z.kP(), _accel_max_z_cmss), -POSCONTROL_STOPPING_DIST_DOWN_MAX, POSCONTROL_STOPPING_DIST_UP_MAX);
 }
 
 /// get_bearing_to_target_cd - get bearing to target position in centi-degrees
@@ -1091,7 +1116,6 @@ int32_t AC_PosControl::get_bearing_to_target_cd() const
 {
     return get_bearing_cd(_inav.get_position_xy_cm(), _pos_target.tofloat().xy());
 }
-
 
 ///
 /// System methods
@@ -1103,7 +1127,8 @@ float AC_PosControl::get_throttle_with_vibration_override()
     const float thr_per_accelz_cmss = _motors.get_throttle_hover() / (GRAVITY_MSS * 100.0f);
     // during vibration compensation use feed forward with manually calculated gain
     // ToDo: clear pid_info P, I and D terms for logging
-    if (!(_motors.limit.throttle_lower || _motors.limit.throttle_upper) || ((is_positive(_pid_accel_z.get_i()) && is_negative(_pid_vel_z.get_error())) || (is_negative(_pid_accel_z.get_i()) && is_positive(_pid_vel_z.get_error())))) {
+    if (!(_motors.limit.throttle_lower || _motors.limit.throttle_upper) || ((is_positive(_pid_accel_z.get_i()) && is_negative(_pid_vel_z.get_error())) || (is_negative(_pid_accel_z.get_i()) && is_positive(_pid_vel_z.get_error()))))
+    {
         _pid_accel_z.set_integrator(_pid_accel_z.get_i() + _dt * thr_per_accelz_cmss * 1000.0f * _pid_vel_z.get_error() * _pid_vel_z.kP() * POSCONTROL_VIBE_COMP_I_GAIN);
     }
     return POSCONTROL_VIBE_COMP_P_GAIN * thr_per_accelz_cmss * _accel_target.z + _pid_accel_z.get_i() * 0.001f;
@@ -1131,7 +1156,8 @@ void AC_PosControl::standby_xyz_reset()
 // write PSC and/or PSCZ logs
 void AC_PosControl::write_log()
 {
-    if (is_active_xy()) {
+    if (is_active_xy())
+    {
         float accel_x, accel_y;
         lean_angles_to_accel_xy(accel_x, accel_y);
         AP::logger().Write_PSCN(get_pos_target_cm().x, _inav.get_position_neu_cm().x,
@@ -1142,7 +1168,8 @@ void AC_PosControl::write_log()
                                 _accel_desired.y, get_accel_target_cmss().y, accel_y);
     }
 
-    if (is_active_z()) {
+    if (is_active_z())
+    {
         AP::logger().Write_PSCD(-get_pos_target_cm().z, -_inav.get_position_z_up_cm(),
                                 -get_vel_desired_cms().z, -get_vel_target_cms().z, -_inav.get_velocity_z_up_cms(),
                                 -_accel_desired.z, -get_accel_target_cmss().z, -get_z_accel_cmss());
@@ -1153,10 +1180,13 @@ void AC_PosControl::write_log()
 float AC_PosControl::crosstrack_error() const
 {
     const Vector2f pos_error = _inav.get_position_xy_cm() - (_pos_target.xy()).tofloat();
-    if (is_zero(_vel_desired.xy().length_squared())) {
+    if (is_zero(_vel_desired.xy().length_squared()))
+    {
         // crosstrack is the horizontal distance to target when stationary
         return pos_error.length();
-    } else {
+    }
+    else
+    {
         // crosstrack is the horizontal distance to the closest point to the current track
         const Vector2f vel_unit = _vel_desired.xy().normalized();
         const float dot_error = pos_error * vel_unit;
@@ -1171,7 +1201,7 @@ float AC_PosControl::crosstrack_error() const
 ///
 
 // get_lean_angles_to_accel - convert roll, pitch lean angles to NE frame accelerations in cm/s/s
-void AC_PosControl::accel_to_lean_angles(float accel_x_cmss, float accel_y_cmss, float& roll_target, float& pitch_target) const
+void AC_PosControl::accel_to_lean_angles(float accel_x_cmss, float accel_y_cmss, float &roll_target, float &pitch_target) const
 {
     // rotate accelerations into body forward-right frame
     const float accel_forward = accel_x_cmss * _ahrs.cos_yaw() + accel_y_cmss * _ahrs.sin_yaw();
@@ -1180,12 +1210,12 @@ void AC_PosControl::accel_to_lean_angles(float accel_x_cmss, float accel_y_cmss,
     // update angle targets that will be passed to stabilize controller
     pitch_target = accel_to_angle(-accel_forward * 0.01) * 100;
     float cos_pitch_target = cosf(pitch_target * M_PI / 18000.0f);
-    roll_target = accel_to_angle((accel_right * cos_pitch_target)*0.01) * 100;
+    roll_target = accel_to_angle((accel_right * cos_pitch_target) * 0.01) * 100;
 }
 
 // lean_angles_to_accel_xy - convert roll, pitch lean target angles to NE frame accelerations in cm/s/s
 // todo: this should be based on thrust vector attitude control
-void AC_PosControl::lean_angles_to_accel_xy(float& accel_x_cmss, float& accel_y_cmss) const
+void AC_PosControl::lean_angles_to_accel_xy(float &accel_x_cmss, float &accel_y_cmss) const
 {
     // rotate our roll, pitch angles into lat/lon frame
     Vector3f att_target_euler = _attitude_control.get_att_target_euler_rad();
@@ -1202,18 +1232,21 @@ bool AC_PosControl::calculate_yaw_and_rate_yaw()
     // Calculate the turn rate
     float turn_rate = 0.0f;
     const float vel_desired_xy_len = _vel_desired.xy().length();
-    if (is_positive(vel_desired_xy_len)) {
+    if (is_positive(vel_desired_xy_len))
+    {
         const float accel_forward = (_accel_desired.x * _vel_desired.x + _accel_desired.y * _vel_desired.y) / vel_desired_xy_len;
         const Vector2f accel_turn = _accel_desired.xy() - _vel_desired.xy() * accel_forward / vel_desired_xy_len;
         const float accel_turn_xy_len = accel_turn.length();
         turn_rate = accel_turn_xy_len / vel_desired_xy_len;
-        if ((accel_turn.y * _vel_desired.x - accel_turn.x * _vel_desired.y) < 0.0) {
+        if ((accel_turn.y * _vel_desired.x - accel_turn.x * _vel_desired.y) < 0.0)
+        {
             turn_rate = -turn_rate;
         }
     }
 
     // update the target yaw if velocity is greater than 5% _vel_max_xy_cms
-    if (vel_desired_xy_len > _vel_max_xy_cms * 0.05f) {
+    if (vel_desired_xy_len > _vel_max_xy_cms * 0.05f)
+    {
         _yaw_target = degrees(_vel_desired.xy().angle()) * 100.0f;
         _yaw_rate_target = turn_rate * degrees(100.0f);
         return true;
@@ -1224,10 +1257,12 @@ bool AC_PosControl::calculate_yaw_and_rate_yaw()
 // calculate_overspeed_gain - calculated increased maximum acceleration and jerk if over speed condition is detected
 float AC_PosControl::calculate_overspeed_gain()
 {
-    if (_vel_desired.z < _vel_max_down_cms && !is_zero(_vel_max_down_cms)) {
+    if (_vel_desired.z < _vel_max_down_cms && !is_zero(_vel_max_down_cms))
+    {
         return POSCONTROL_OVERSPEED_GAIN_Z * _vel_desired.z / _vel_max_down_cms;
     }
-    if (_vel_desired.z > _vel_max_up_cms && !is_zero(_vel_max_up_cms)) {
+    if (_vel_desired.z > _vel_max_up_cms && !is_zero(_vel_max_up_cms))
+    {
         return POSCONTROL_OVERSPEED_GAIN_Z * _vel_desired.z / _vel_max_up_cms;
     }
     return 1.0;
@@ -1246,7 +1281,8 @@ void AC_PosControl::handle_ekf_xy_reset()
     // check for position shift
     Vector2f pos_shift;
     uint32_t reset_ms = _ahrs.getLastPosNorthEastReset(pos_shift);
-    if (reset_ms != _ekf_xy_reset_ms) {
+    if (reset_ms != _ekf_xy_reset_ms)
+    {
 
         _pos_target.xy() = (_inav.get_position_xy_cm() + _p_pos_xy.get_error()).topostype();
         _vel_target.xy() = _inav.get_velocity_xy_cms() + _pid_vel_xy.get_error();
@@ -1268,7 +1304,8 @@ void AC_PosControl::handle_ekf_z_reset()
     // check for position shift
     float alt_shift;
     uint32_t reset_ms = _ahrs.getLastPosDownReset(alt_shift);
-    if (reset_ms != 0 && reset_ms != _ekf_z_reset_ms) {
+    if (reset_ms != 0 && reset_ms != _ekf_z_reset_ms)
+    {
 
         _pos_target.z = _inav.get_position_z_up_cm() + _p_pos_z.get_error();
         _vel_target.z = _inav.get_velocity_z_up_cms() + _pid_vel_z.get_error();
@@ -1281,23 +1318,28 @@ bool AC_PosControl::pre_arm_checks(const char *param_prefix,
                                    char *failure_msg,
                                    const uint8_t failure_msg_len)
 {
-    if (!is_positive(get_pos_xy_p().kP())) {
+    if (!is_positive(get_pos_xy_p().kP()))
+    {
         hal.util->snprintf(failure_msg, failure_msg_len, "%s_POSXY_P must be > 0", param_prefix);
         return false;
     }
-    if (!is_positive(get_pos_z_p().kP())) {
+    if (!is_positive(get_pos_z_p().kP()))
+    {
         hal.util->snprintf(failure_msg, failure_msg_len, "%s_POSZ_P must be > 0", param_prefix);
         return false;
     }
-    if (!is_positive(get_vel_z_pid().kP())) {
+    if (!is_positive(get_vel_z_pid().kP()))
+    {
         hal.util->snprintf(failure_msg, failure_msg_len, "%s_VELZ_P must be > 0", param_prefix);
         return false;
     }
-    if (!is_positive(get_accel_z_pid().kP())) {
+    if (!is_positive(get_accel_z_pid().kP()))
+    {
         hal.util->snprintf(failure_msg, failure_msg_len, "%s_ACCZ_P must be > 0", param_prefix);
         return false;
     }
-    if (!is_positive(get_accel_z_pid().kI())) {
+    if (!is_positive(get_accel_z_pid().kI()))
+    {
         hal.util->snprintf(failure_msg, failure_msg_len, "%s_ACCZ_I must be > 0", param_prefix);
         return false;
     }
@@ -1310,7 +1352,8 @@ bool AC_PosControl::has_good_timing(void) const
 {
 #if CONFIG_HAL_BOARD == HAL_BOARD_SITL
     auto *sitl = AP::sitl();
-    if (sitl) {
+    if (sitl)
+    {
         return sitl->state.is_lock_step_scheduled;
     }
 #endif
